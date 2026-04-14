@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firebase Analytics Event Map</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121933;
+      --text: #e6e9f2;
+      --muted: #9aa3b2;
+      --accent: #7dd3fc;
+      --good: #86efac;
+      --warn: #fcd34d;
+      --border: rgba(255, 255, 255, 0.09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 28px 20px 40px;
+    }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    h2 {
+      margin-top: 28px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      color: var(--accent);
+      font-size: 20px;
+    }
+    h3 {
+      margin-top: 18px;
+      margin-bottom: 8px;
+      color: var(--good);
+      font-size: 1.05rem;
+    }
+    p, li { color: var(--text); }
+    .muted { color: var(--muted); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 10px 0;
+    }
+    code {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1px 6px;
+      color: var(--good);
+      font-size: 0.92em;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    th {
+      background: rgba(255,255,255,0.04);
+      color: var(--warn);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      font-size: 12px;
+    }
+    tr:last-child td { border-bottom: none; }
+    .chip {
+      display: inline-block;
+      background: rgba(125, 211, 252, 0.15);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      margin-right: 6px;
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Firebase Analytics / Events Map</h1>
+    <p>
+      <strong>Are only the story slide events logged?</strong>
+      No. The same pipeline (<code>HPLytic</code> → <code>EventHelper.logEvent()</code> → <code>FirebaseAnalytics.logEvent</code>) is used across
+      dashboard, messages, fees, diary, day care, albums, and more. The tables below split <strong>story / quiz / story purchase / dashboard story tile</strong>
+      from <strong>everything else</strong>.
+    </p>
+    <p class="muted">
+      This document lists <strong>custom</strong> events wired in Android Java/Kotlin under <code>app/src/main/java/in/helloparent/parent/event/</code> and their main call sites.
+      The Firebase SDK also records <a href="https://support.google.com/analytics/answer/9234069" style="color:var(--accent);">automatic events</a> (for example session lifecycle) unless disabled; those are not listed here.
+    </p>
+
+    <h2>How custom events reach Firebase</h2>
+    <div class="card">
+      <ol>
+        <li>Feature code calls a helper (for example <code>BedTimeStoryScreenEvent</code>, <code>HomeScreenEvent</code>, <code>MessageEvent</code>, …).</li>
+        <li>The helper builds a bundle with <code>HPLytic.Builder(...)</code>.</li>
+        <li><code>HPLytic.sendEvent()</code> calls <code>EventHelper.logEvent(eventName, bundle)</code>.</li>
+        <li><code>EventHelper</code> forwards to Firebase Analytics.</li>
+      </ol>
+    </div>
+
+    <h2>Always-sent event parameters</h2>
+    <div class="card">
+      <span class="chip">screen_name</span>
+      <span class="chip">event_category</span>
+      <span class="chip">event_action</span>
+      <span class="chip">event_platform = hp_parent_app</span>
+      <p class="muted" style="margin-top:8px;">
+        Every <code>HPLytic.Builder</code> event includes these keys on the Firebase event bundle.
+      </p>
+    </div>
+
+    <h2>Firebase user properties (not event params)</h2>
+    <div class="card">
+      <p>Set when analytics is initialised and refreshed from app context:</p>
+      <span class="chip">device_id</span>
+      <span class="chip">user_id</span>
+      <span class="chip">student_id</span>
+      <span class="chip">class_id</span>
+      <span class="chip">school_id</span>
+      <p class="muted" style="margin-top:8px;">
+        Refreshed from <code>BaseNavigationActivity</code>, <code>LoginActivity</code>, and <code>UIUtils</code> via <code>EventHelper.updateUserProperty()</code>.
+      </p>
+    </div>
+
+    <h2>Extra payload shapes</h2>
+    <div class="card">
+      <ul>
+        <li><strong>Story / quiz / subscription helpers</strong> add <em>separate</em> string keys on the same bundle (for example <code>story_id</code>, <code>access_type</code>).</li>
+        <li><strong>Most other helpers</strong> pack detail into one bundle key <code>miscellaneous</code>: a lowercase string built as <code>key:value::key:value</code> (see <code>HpMiscellaneous.Builder</code>).</li>
+      </ul>
+    </div>
+
+    <h2>Table 1 — Story, quiz, subscription, and dashboard story tile</h2>
+    <p class="muted">Story funnel on slides and quiz; purchase; home dashboard bedtime widget.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Firebase event name</th>
+          <th>Where it is triggered</th>
+          <th>When it fires</th>
+          <th>Extra keys on the bundle (besides the four common params)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>bed_time_story</code></td>
+          <td><code>ViewBedTimeStory.setData()</code> (view) and <code>initClickListener()</code> (tap)</td>
+          <td>Widget becomes visible (<code>bedTimeStoryView()</code>) and when user taps to open the story flow (<code>bedTimeStory(...)</code>).</td>
+          <td>
+            View: standard params only.<br />
+            Tap: <code>miscellaneous</code> includes <code>story_id:&lt;value&gt;</code> — in current code the value passed is <code>bedTime.stories?.title</code> (labelled <code>story_id</code> in analytics).
+          </td>
+        </tr>
+        <tr>
+          <td><code>story_open</code></td>
+          <td><code>FragmentImageStory.setupView()</code></td>
+          <td>Story fragment loads with data.</td>
+          <td><code>story_id</code>, <code>story_generated_date</code>, <code>access_type</code> (<code>paid</code> / <code>free</code>)</td>
+        </tr>
+        <tr>
+          <td><code>story_complete</code></td>
+          <td><code>FragmentImageStory</code> (last slide) and <code>proceedWithStoryCompleteDialog()</code></td>
+          <td>User reaches completion (guarded by <code>isComplete</code>).</td>
+          <td><code>story_id</code>, <code>access_type</code>, <code>story_generated_date</code></td>
+        </tr>
+        <tr>
+          <td><code>story_exit</code></td>
+          <td><code>FragmentImageStory.onDestroy()</code></td>
+          <td>Leaving the story before the last slide (condition on current page vs adapter count).</td>
+          <td><code>story_id</code>, <code>story_generated_date</code>, <code>slide_number</code>, <code>total_slides</code>, <code>access_type</code>, <code>time_spent</code></td>
+        </tr>
+        <tr>
+          <td><code>quiz_start</code></td>
+          <td><code>ActivityQuizQuestion.setupView()</code></td>
+          <td>Quiz screen opens.</td>
+          <td><code>story_id</code></td>
+        </tr>
+        <tr>
+          <td><code>quiz_answer</code></td>
+          <td><code>ActivityQuizQuestion.showResponseDialog()</code></td>
+          <td>After each graded answer.</td>
+          <td><code>story_id</code>, <code>question_id</code>, <code>is_correct</code></td>
+        </tr>
+        <tr>
+          <td><code>quiz_finish</code></td>
+          <td><code>ActivityQuizQuestion.getNextQuestion()</code></td>
+          <td>Last question answered; navigates to completion.</td>
+          <td><code>story_id</code>, <code>score</code> (from API message field), <code>max_score</code></td>
+        </tr>
+        <tr>
+          <td><code>subscription_purchase</code></td>
+          <td><code>ActivityStorySubscription.onPaymentSuccess()</code>, <code>ReactNativeActivity.onPaymentSuccess()</code></td>
+          <td>Razorpay success for bedtime story subscription.</td>
+          <td><code>plan_type</code>, <code>price</code>, <code>currency</code> (<code>₹</code>), <code>source</code> (<code>app</code>)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted">
+      Story/quiz/subscription implementations live in <code>BedTimeStoryScreenEvent.kt</code>. Classes such as <code>AlbumScreenEvent</code> duplicate <code>bedTimeStory</code> helpers for parity with home; dashboard usage above is via <code>HomeScreenEvent</code> and <code>ViewBedTimeStory</code>.
+    </p>
+
+    <h2>Table 2 — All other custom Firebase events (same pipeline)</h2>
+    <p class="muted">Grouped by product area. Unless noted, extra data is under the bundle key <code>miscellaneous</code>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Area</th>
+          <th>Firebase event name(s)</th>
+          <th>Typical <code>event_category</code> / <code>screen_name</code></th>
+          <th>Extra payload notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Dashboard — quick icons</strong></td>
+          <td>
+            <code>create_message</code>, <code>apply_for_leave</code>, <code>calendar</code>, <code>consents</code>,
+            <code>diary</code>, <code>day_care</code>, <code>fees</code>, <code>cab</code>
+          </td>
+          <td><code>dashboard_quick_icons</code> / <code>home</code></td>
+          <td>Standard four params only.</td>
+        </tr>
+        <tr>
+          <td><strong>Dashboard — bottom navigation</strong></td>
+          <td><code>dashboard</code>, <code>view_messages</code>, <code>view_child_profile</code>, <code>view_help</code>, <code>child_change</code></td>
+          <td><code>bottom_nav</code> / <code>home</code></td>
+          <td>From <code>AppUtil</code> / <code>BaseNavigationActivity</code>; standard params only.</td>
+        </tr>
+        <tr>
+          <td><strong>Dashboard — child switcher</strong></td>
+          <td><code>child_change_view</code>, <code>child_not_listed</code>, <code>child_not_listed_send</code></td>
+          <td><code>child_change_popup</code> or <code>child_not_listed</code> / <code>home</code></td>
+          <td><code>child_not_listed_send</code> uses varying <code>event_action</code> (view vs click).</td>
+        </tr>
+        <tr>
+          <td><strong>Dashboard — promotions</strong></td>
+          <td><code>promotions</code>, <code>promotions_wa</code></td>
+          <td><code>dashboard_promotions</code> / <code>home</code></td>
+          <td><code>promotions</code>: <code>miscellaneous</code> with <code>index</code>, <code>type</code>. <code>promotions_wa</code>: standard only.</td>
+        </tr>
+        <tr>
+          <td><strong>Dashboard — albums / messages / calendar / consents</strong></td>
+          <td>
+            <code>view_all_albums</code>, <code>view_album</code>,
+            <code>view_all_messages</code>, <code>view_message</code>,
+            <code>view_all_calendar</code>, <code>view_calendar</code>,
+            <code>view_all_consents</code>, <code>view_consent</code>
+          </td>
+          <td>Respective <code>dashboard_*</code> category / <code>home</code></td>
+          <td>
+            <code>view_album</code> / <code>view_message</code> / <code>view_calendar</code> / <code>view_consent</code>:
+            <code>miscellaneous</code> with ids and <code>position</code> (keys <code>album_id</code>, <code>message_id</code>, <code>calender_id</code>, <code>consent_id</code>).
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Messages — list &amp; dashboard swipe</strong></td>
+          <td>
+            <code>listing_messages</code>, <code>message_read_swipe</code>, <code>message_archive_swipe</code>,
+            <code>marks_as_read</code>, <code>archived_messages</code>, <code>starred_messages</code>, <code>unread_messages</code>,
+            <code>message_click</code>, <code>message_star</code>, <code>message_attachement</code>
+          </td>
+          <td><code>message_listing</code> or <code>dashboard_message</code> / <code>message</code> or <code>home</code></td>
+          <td>Swipe/list/detail helpers: <code>miscellaneous</code> with <code>message_id</code>; optional <code>position</code> on dashboard swipe; optional <code>attachment_url</code> where used.</td>
+        </tr>
+        <tr>
+          <td><strong>Messages — top menu</strong></td>
+          <td>Same subset as filters above via <code>messageTopMenu()</code></td>
+          <td><code>top_menu</code> / <code>message</code></td>
+          <td>Standard params only.</td>
+        </tr>
+        <tr>
+          <td><strong>Messages — detail screen</strong></td>
+          <td>
+            <code>message_view</code>, <code>message_star</code>, <code>message_send</code>,
+            <code>message_reply_confirm_yes</code>, <code>message_reply_confirm_no</code>,
+            <code>message_reply_attach</code>, <code>message_share</code>, <code>message_archive</code>
+          </td>
+          <td><code>message_details</code> / <code>message_view</code></td>
+          <td><code>miscellaneous</code> with <code>message_id</code>; attach flows also include <code>attachment_url</code> (local path or content URL).</td>
+        </tr>
+        <tr>
+          <td><strong>Fees</strong></td>
+          <td>
+            <code>view_detail_fees</code>, <code>view_fees_breakup</code>, <code>fee_selection</code>, <code>pay_now</code>,
+            <code>fee_screenshot_upload</code>, <code>fee_screenshot_upload_popup</code>, <code>payment_mode</code>,
+            <code>enter_txn_no</code>, <code>attach_screenshot</code>, <code>update_txn_button</code>, <code>cancel_txn_button</code>,
+            <code>fee_receipts_menu</code>
+          </td>
+          <td><code>fee_details</code> or <code>upload_screenshot</code> / <code>fees_listing</code></td>
+          <td>
+            <code>miscellaneous</code> includes <code>master_id</code>, <code>amount</code>, <code>is_select</code>, <code>mode</code>, <code>txn_no</code> as applicable (see <code>FeeScreenEvent.kt</code> and <code>BottomSheetOfflinePayment.kt</code>).
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Daily diary</strong></td>
+          <td><code>diary</code>, <code>Calendar_date_prev</code>, <code>calendar_date_next</code>, <code>date_change_popup</code></td>
+          <td><code>diary_listing</code> / <code>diary</code></td>
+          <td><code>miscellaneous</code>: <code>curr_date</code>, <code>chosen_date</code> for popup.</td>
+        </tr>
+        <tr>
+          <td><strong>Day care report</strong></td>
+          <td><code>day_care</code>, <code>Calendar_date_prev</code>, <code>calendar_date_next</code>, <code>date_change_popup</code></td>
+          <td><code>day_care_listing</code> / <code>day_care</code></td>
+          <td>Same miscellaneous pattern as diary.</td>
+        </tr>
+        <tr>
+          <td><strong>Albums listing (tabs)</strong></td>
+          <td><code>my_child_tab</code>, <code>all_albums_listing</code> (view + tap selection)</td>
+          <td><code>album_listing</code> / <code>abums_listing</code></td>
+          <td>Standard params only for these entry events.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Event name constants without a current Java/Kotlin caller</h2>
+    <div class="card">
+      <p class="muted">
+        <code>EventName.kt</code> also defines names such as <code>individual_album</code>, <code>photo_share_common</code>, <code>single_photo_download</code>, etc.
+        A quick scan of <code>app/src/main/java</code> shows no <code>HPLytic</code> / <code>sendEvent</code> usage for those at present; they may be reserved or legacy.
+        Re-run a project-wide search for <code>sendEvent(</code> or <code>HPLytic.Builder</code> if you add new screens.
+      </p>
+    </div>
+
+    <h2>Debug builds</h2>
+    <div class="card">
+      <p class="muted">When <code>BuildConfig.DEBUG</code> is true, <code>EventHelper</code> also mirrors each event to in-app debug notifications / a debug event list.</p>
+    </div>
+  </div>
+</body>
+</html>
